@@ -1,0 +1,13 @@
+# Upload only the application and files needed for its build.
+/*
+!app/
+!lib/
+!public/
+!scripts/
+!middleware.ts
+!next-env.d.ts
+!next.config.ts
+!package.json
+!package-lock.json
+!tsconfig.json
+!vercel.json

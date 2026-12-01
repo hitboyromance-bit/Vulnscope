@@ -8,6 +8,7 @@ import { useSavedSearchesViewModel } from "@/lib/viewmodels/use-saved-searches-v
 import { useCveIndexViewModel } from "@/lib/viewmodels/use-cve-index-view-model";
 import { observeCveRecords, readCveChanges } from "@/lib/services/cve-history-service";
 import { csvExport, downloadExport } from "@/lib/services/export-service";
+import { canEditWorkspace, REMOTE_CHANGE } from "@/lib/services/workspace-sync-service";
 import {
   assistantUrl,
   fetchProviderStatus,
@@ -70,6 +71,9 @@ export function useWorkspaceViewModel({
   useEffect(() => {
     setWatchlist(readWatchlist());
     setWatchlistLoaded(true);
+    const reload = () => setWatchlist(readWatchlist());
+    window.addEventListener(REMOTE_CHANGE, reload);
+    return () => window.removeEventListener(REMOTE_CHANGE, reload);
   }, []);
 
   useEffect(() => {
@@ -82,19 +86,19 @@ export function useWorkspaceViewModel({
   }, [watchlist, watchlistLoaded]);
 
   useEffect(() => {
-    if (!watchlistLoaded || !index.records.length) return;
+    if (!watchlistLoaded || !index.records.length || index.mode === "demo" || !canEditWorkspace()) return;
     const recordsById = new Map(index.records.map((record) => [record.id, record]));
     setWatchlist((current) => {
       let updated = false;
       const next = current.map((entry) => {
         const record = recordsById.get(entry.id);
-        if (!record || entry.cachedRecord === record) return entry;
+        if (!record || JSON.stringify(entry.cachedRecord) === JSON.stringify(record)) return entry;
         updated = true;
         return { ...entry, cachedRecord: record };
       });
       return updated ? next : current;
     });
-  }, [index.records, watchlistLoaded]);
+  }, [index.records, index.mode, watchlistLoaded]);
 
   useEffect(() => {
     setCveChanges(readCveChanges());
@@ -140,7 +144,7 @@ export function useWorkspaceViewModel({
   }, [index.setSelected]);
 
   const counts = useMemo(() => {
-    const totals: Record<Severity, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, Unknown: 0 };
+    const totals: Record<Severity, number> = { Critical: 0, High: 0, Medium: 0, Low: 0, None: 0, Unknown: 0 };
     index.records.forEach((record) => { totals[record.severity] += 1; });
     return totals;
   }, [index.records]);
@@ -234,6 +238,7 @@ export function useWorkspaceViewModel({
   }, []);
 
   const toggleWatchlist = useCallback((record: CveRecord) => {
+    if (!canEditWorkspace()) return;
     setWatchlist((current) => {
       if (current.some((entry) => entry.id === record.id)) {
         return current.filter((entry) => entry.id !== record.id);
@@ -243,10 +248,12 @@ export function useWorkspaceViewModel({
   }, []);
 
   const updateWatchlistStatus = useCallback((id: string, status: WatchlistStatus) => {
+    if (!canEditWorkspace()) return;
     setWatchlist((current) => current.map((entry) => entry.id === id ? { ...entry, status } : entry));
   }, []);
 
   const updateRemediation = useCallback((id: string, fields: { owner?: string; dueDate?: string; notes?: string }) => {
+    if (!canEditWorkspace()) return;
     setWatchlist((current) => current.map((entry) => entry.id === id ? {
       ...entry,
       ...(fields.owner === undefined ? {} : { owner: fields.owner.slice(0, 100) }),
@@ -258,7 +265,7 @@ export function useWorkspaceViewModel({
   const exportCurrentRecords = useCallback((format: "csv" | "json" = "csv") => {
     if (!index.records.length) return;
     if (format === "json") {
-      downloadExport("vulnscope-cve-results.json", JSON.stringify(index.records, null, 2), "application/json");
+      downloadExport("vulnoscope-cve-results.json", JSON.stringify(index.records, null, 2), "application/json");
       return;
     }
     const rows = index.records.map((record) => ({
@@ -271,7 +278,7 @@ export function useWorkspaceViewModel({
       description: record.description,
       nvdUrl: `https://nvd.nist.gov/vuln/detail/${record.id}`,
     }));
-    downloadExport("vulnscope-cve-results.csv", csvExport(rows), "text/csv;charset=utf-8");
+    downloadExport("vulnoscope-cve-results.csv", csvExport(rows), "text/csv;charset=utf-8");
   }, [index.records]);
 
   const exportRemediation = useCallback((format: "csv" | "json" = "csv") => {
@@ -288,7 +295,7 @@ export function useWorkspaceViewModel({
       description: record.description,
       nvdUrl: `https://nvd.nist.gov/vuln/detail/${id}`,
     }));
-    const filename = `vulnscope-remediation-queue.${format}`;
+    const filename = `vulnoscope-remediation-queue.${format}`;
     downloadExport(filename, format === "json" ? JSON.stringify(watchlistRecords, null, 2) : csvExport(rows),
       format === "json" ? "application/json" : "text/csv;charset=utf-8");
   }, [watchlistRecords]);

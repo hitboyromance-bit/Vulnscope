@@ -1,4 +1,5 @@
 import type { SavedSearch, SearchAlert } from "@/lib/models/saved-search";
+import { saveLocalValue } from "@/lib/services/workspace-sync-service";
 
 const SEARCHES_KEY = "vulnscope.saved-searches";
 const ALERTS_KEY = "vulnscope.search-alerts";
@@ -29,7 +30,7 @@ export function readSavedSearches(): SavedSearch[] {
 }
 
 export function saveSavedSearches(searches: SavedSearch[]) {
-  window.localStorage.setItem(SEARCHES_KEY, JSON.stringify(searches));
+  saveLocalValue(SEARCHES_KEY, searches);
 }
 
 export function readSearchAlerts(): SearchAlert[] {

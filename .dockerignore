@@ -3,3 +3,10 @@ node_modules
 .git
 .env*
 npm-debug.log*
+.data
+.next-test
+.next-build
+test-results
+playwright-report
+tmp
+output

@@ -3,70 +3,58 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CveRecord } from "@/lib/models/cve";
 import { findInventoryMatches, type InventoryAsset, type InventoryMatch } from "@/lib/models/inventory";
-import { parseInventoryImport, readInventory, saveInventory } from "@/lib/services/inventory-service";
+import { mergeInventoryAssets, parseInventoryImport, readInventory, saveInventory } from "@/lib/services/inventory-service";
+import { canEditWorkspace, REMOTE_CHANGE } from "@/lib/services/workspace-sync-service";
 
 export function useInventoryViewModel(records: CveRecord[]) {
   const [assets, setAssets] = useState<InventoryAsset[]>([]);
-  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     setAssets(readInventory());
-    setLoaded(true);
+    const reload = () => setAssets(readInventory());
+    window.addEventListener(REMOTE_CHANGE, reload);
+    return () => window.removeEventListener(REMOTE_CHANGE, reload);
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
+  const commit = useCallback((next: InventoryAsset[]) => {
+    if (!canEditWorkspace()) { setError("This workspace is read-only."); return false; }
     try {
-      saveInventory(assets);
+      saveInventory(next); setAssets(next); setError(""); return true;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save inventory in this browser.");
-      console.error("Inventory could not be saved:", saveError);
+      return false;
     }
-  }, [assets, loaded]);
+  }, []);
 
   const addAsset = useCallback((asset: Omit<InventoryAsset, "id" | "addedAt">) => {
-    setError("");
-    setAssets((current) => [{
-      ...asset,
-      id: crypto.randomUUID(),
-      addedAt: new Date().toISOString(),
-    }, ...current]);
-  }, []);
+    if (assets.length >= 500) { setError("Inventory is full (500 assets). Remove an asset before adding another."); return false; }
+    try { return commit([...parseInventoryImport([asset]), ...assets]); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : "Could not add this asset."); return false; }
+  }, [assets, commit]);
 
   const removeAsset = useCallback((id: string) => {
-    setAssets((current) => current.filter((asset) => asset.id !== id));
-  }, []);
+    return commit(assets.filter((asset) => asset.id !== id));
+  }, [assets, commit]);
 
   const updateAsset = useCallback((
     id: string,
     changes: Partial<Omit<InventoryAsset, "id" | "addedAt">>,
   ) => {
-    setAssets((current) => current.map((asset) => asset.id === id ? { ...asset, ...changes } : asset));
-  }, []);
+    try { return commit(parseInventoryImport(assets.map((asset) => asset.id === id ? { ...asset, ...changes } : asset))); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update this asset."); return false; }
+  }, [assets, commit]);
 
   const importAssets = useCallback((json: string) => {
+    if (!canEditWorkspace()) { setError("This workspace is read-only."); return false; }
     try {
       const imported = parseInventoryImport(JSON.parse(json));
-      setAssets((current) => {
-        const existing = new Set(current.map((asset) =>
-          `${asset.vendor.toLowerCase()}|${asset.product.toLowerCase()}|${asset.version.toLowerCase()}`,
-        ));
-        const unique = imported.filter((asset) => {
-          const key = `${asset.vendor.toLowerCase()}|${asset.product.toLowerCase()}|${asset.version.toLowerCase()}`;
-          if (existing.has(key)) return false;
-          existing.add(key);
-          return true;
-        });
-        return [...unique, ...current].slice(0, 500);
-      });
-      setError("");
-      return true;
+      return commit(mergeInventoryAssets(assets, imported));
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : "Could not import inventory JSON.");
       return false;
     }
-  }, []);
+  }, [assets, commit]);
 
   const matches = useMemo<InventoryMatch[]>(() => findInventoryMatches(assets, records), [assets, records]);
 

@@ -1,5 +1,5 @@
-import Workspace from "./views/workspace-view";
+import Dashboard from "@/app/research/dashboard";
 
 export default function DashboardPage() {
-  return <Workspace page="dashboard" />;
+  return <Dashboard />;
 }

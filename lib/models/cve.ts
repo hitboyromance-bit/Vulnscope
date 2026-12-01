@@ -1,29 +1,38 @@
-export type Severity = "Critical" | "High" | "Medium" | "Low" | "Unknown";
+export type Severity = "Critical" | "High" | "Medium" | "Low" | "None" | "Unknown";
 
+export type AffectedConfiguration = { product: string; versions: string; vulnerable: boolean | null; criteria?: string; versionStartIncluding?: string; versionStartExcluding?: string; versionEndIncluding?: string; versionEndExcluding?: string };
 export type CveRecord = {
   id: string;
   description: string;
   severity: Severity;
   score: number | null;
   vector: string | null;
+  cvssVersion?: string | null;
+  scoringSource?: string | null;
   published: string;
   lastModified: string;
   products: string[];
-  affectedConfigurations: { product: string; versions: string; vulnerable: boolean | null }[];
+  affectedConfigurations: AffectedConfiguration[];
   weaknesses: string[];
-  references: { url: string; source: string | null }[];
+  references: { url: string; source: string | null; tags?: string[] }[];
   knownExploited: boolean;
   cisaActionDue: string | null;
   cisaRequiredAction: string | null;
   status: string | null;
 };
 
+export function correctLegacySeverity(record: CveRecord): CveRecord {
+  const v2 = record.cvssVersion?.startsWith("2") || /(?:^|\/)Au:/.test(record.vector || "");
+  const severity = record.score === 0 ? v2 ? "Low" : "None" : v2 && record.severity === "Critical" ? "High" : record.severity;
+  return severity === record.severity ? record : { ...record, severity };
+}
+
 type NvdCve = {
   id?: string;
   descriptions?: { lang: string; value: string }[];
   published?: string;
   lastModified?: string;
-  metrics?: Record<string, { cvssData?: { baseScore?: number; baseSeverity?: string; vectorString?: string } }[]>;
+  metrics?: Record<string, { source?: string; type?: string; cvssData?: { version?: string; baseScore?: number; baseSeverity?: string; vectorString?: string } }[]>;
   weaknesses?: { description?: { lang: string; value: string }[] }[];
   configurations?: unknown[];
   affected?: {
@@ -38,13 +47,22 @@ type NvdCve = {
       }[];
     }[];
   }[];
-  references?: { url: string; source?: string }[];
+  references?: { url: string; source?: string; tags?: string[] }[];
   cisaExploitAdd?: string;
   cisaActionDue?: string;
   cisaRequiredAction?: string;
   vulnStatus?: string;
 };
 
+function splitCpe(value: string) {
+  const parts = [""]; let escaped = false;
+  for (const character of value) {
+    if (character === ":" && !escaped) parts.push("");
+    else parts[parts.length - 1] += character;
+    escaped = character === "\\" && !escaped;
+  }
+  return parts;
+}
 function collectCpeProducts(input: unknown, found: Set<string>) {
   if (!input || typeof input !== "object") return;
   if (Array.isArray(input)) {
@@ -56,7 +74,7 @@ function collectCpeProducts(input: unknown, found: Set<string>) {
   if (Array.isArray(record.cpeMatch)) {
     for (const match of record.cpeMatch) {
       if (match && typeof match === "object" && typeof (match as Record<string, unknown>).criteria === "string") {
-        const parts = ((match as Record<string, string>).criteria).split(":");
+        const parts = splitCpe((match as Record<string, string>).criteria);
         if (parts.length > 5 && parts[3] !== "*" && parts[4] !== "*") {
           const clean = (part: string) => part.replaceAll("_", " ").replaceAll("\\:", ":");
           found.add(`${clean(parts[3])} / ${clean(parts[4])}`);
@@ -69,7 +87,7 @@ function collectCpeProducts(input: unknown, found: Set<string>) {
 
 function collectAffectedConfigurations(
   input: unknown,
-  found: Map<string, { product: string; versions: string; vulnerable: boolean | null }>,
+  found: Map<string, AffectedConfiguration>,
 ) {
   if (!input || typeof input !== "object") return;
   if (Array.isArray(input)) {
@@ -84,7 +102,7 @@ function collectAffectedConfigurations(
       const match = entry as Record<string, unknown>;
       if (typeof match.criteria !== "string") continue;
 
-      const parts = match.criteria.split(":");
+      const parts = splitCpe(match.criteria);
       if (parts.length <= 5 || parts[3] === "*" || parts[4] === "*") continue;
       const clean = (part: string) => part.replaceAll("_", " ").replaceAll("\\:", ":");
       const product = `${clean(parts[3])} / ${clean(parts[4])}`;
@@ -99,7 +117,11 @@ function collectAffectedConfigurations(
         : "";
       const versions = bounds.length ? bounds.join(", ") : exactVersion || "Version range not specified";
       const vulnerable = typeof match.vulnerable === "boolean" ? match.vulnerable : null;
-      found.set(`${product}|${versions}|${vulnerable}`, { product, versions, vulnerable });
+      found.set(`${product}|${versions}|${vulnerable}`, { product, versions, vulnerable, criteria: match.criteria,
+        versionStartIncluding: typeof match.versionStartIncluding === "string" ? match.versionStartIncluding : undefined,
+        versionStartExcluding: typeof match.versionStartExcluding === "string" ? match.versionStartExcluding : undefined,
+        versionEndIncluding: typeof match.versionEndIncluding === "string" ? match.versionEndIncluding : undefined,
+        versionEndExcluding: typeof match.versionEndExcluding === "string" ? match.versionEndExcluding : undefined });
     }
   }
   Object.values(record).forEach((value) => collectAffectedConfigurations(value, found));
@@ -108,7 +130,7 @@ function collectAffectedConfigurations(
 function collectAffectedData(
   affected: NonNullable<NvdCve["affected"]>,
   products: Set<string>,
-  configurations: Map<string, { product: string; versions: string; vulnerable: boolean | null }>,
+  configurations: Map<string, AffectedConfiguration>,
 ) {
   for (const entry of affected) {
     for (const item of entry.affectedData ?? []) {
@@ -119,7 +141,7 @@ function collectAffectedData(
       products.add(product);
       for (const version of item.versions ?? []) {
         const bounds = [
-          version.version,
+          version.version && !["*", "-"].includes(version.version) ? (version.lessThan || version.lessThanOrEqual ? `≥ ${version.version}` : `Version ${version.version}`) : "",
           version.lessThan ? `< ${version.lessThan}` : "",
           version.lessThanOrEqual ? `≤ ${version.lessThanOrEqual}` : "",
         ].filter(Boolean);
@@ -130,6 +152,9 @@ function collectAffectedData(
           product,
           versions: versionRange,
           vulnerable,
+          versionStartIncluding: version.version && !["*", "-"].includes(version.version) && (version.lessThan || version.lessThanOrEqual) ? version.version : undefined,
+          versionEndExcluding: version.lessThan,
+          versionEndIncluding: version.lessThanOrEqual,
         });
       }
       if (!item.versions?.length) {
@@ -151,9 +176,11 @@ export function normalizeCve(cve: NvdCve): CveRecord {
     cve.metrics?.cvssMetricV2?.[0];
   const cvss = metric?.cvssData;
   const score = typeof cvss?.baseScore === "number" ? cvss.baseScore : null;
+  const cvssVersion = cvss?.version ?? (cvss?.vectorString?.match(/^CVSS:([\d.]+)/)?.[1] || (metric && cve.metrics?.cvssMetricV2?.includes(metric) ? "2.0" : null));
+  const isV2 = cvssVersion?.startsWith("2");
   const rawSeverity = cvss?.baseSeverity?.toUpperCase();
   const severity: Severity =
-    rawSeverity === "CRITICAL" || (score !== null && score >= 9)
+    isV2 && score !== null ? score >= 7 ? "High" : score >= 4 ? "Medium" : "Low" : rawSeverity === "CRITICAL" || (score !== null && score >= 9)
       ? "Critical"
       : rawSeverity === "HIGH" || (score !== null && score >= 7)
         ? "High"
@@ -161,14 +188,11 @@ export function normalizeCve(cve: NvdCve): CveRecord {
           ? "Medium"
           : rawSeverity === "LOW" || (score !== null && score > 0)
             ? "Low"
-            : "Unknown";
+            : score === 0 ? "None" : "Unknown";
 
   const products = new Set<string>();
   collectCpeProducts(cve.configurations, products);
-  const affectedConfigurations = new Map<
-    string,
-    { product: string; versions: string; vulnerable: boolean | null }
-  >();
+  const affectedConfigurations = new Map<string, AffectedConfiguration>();
   collectAffectedConfigurations(cve.configurations, affectedConfigurations);
   collectAffectedData(cve.affected ?? [], products, affectedConfigurations);
 
@@ -178,10 +202,12 @@ export function normalizeCve(cve: NvdCve): CveRecord {
     severity,
     score,
     vector: cvss?.vectorString ?? null,
+    cvssVersion,
+    scoringSource: metric?.source ?? null,
     published: cve.published ?? "",
     lastModified: cve.lastModified ?? "",
     products: [...products].slice(0, 8),
-    affectedConfigurations: [...affectedConfigurations.values()].slice(0, 20),
+    affectedConfigurations: [...affectedConfigurations.values()].slice(0, 500),
     weaknesses: (cve.weaknesses ?? [])
       .flatMap((weakness) => weakness.description ?? [])
       .filter((item) => item.lang === "en")
@@ -197,7 +223,7 @@ export function normalizeCve(cve: NvdCve): CveRecord {
         }
       })
       .slice(0, 8)
-      .map((reference) => ({ url: reference.url, source: reference.source ?? null })),
+      .map((reference) => ({ url: reference.url, source: reference.source ?? null, tags: reference.tags })),
     knownExploited: Boolean(cve.cisaExploitAdd),
     cisaActionDue: cve.cisaActionDue ?? null,
     cisaRequiredAction: cve.cisaRequiredAction ?? null,

@@ -1,0 +1,43 @@
+name: Application checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: vulnoscope
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: vulnoscope_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:postgres
+        env:
+          TEST_DATABASE_URL: postgresql://vulnoscope:test-only-password@localhost:5432/vulnoscope_test
+      - run: npm run test:performance
+      - run: npm audit --audit-level=high
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: https://example.test
+          SITE_OPERATOR_NAME: VulnoScope test operator
+          PRIVACY_CONTACT_EMAIL: privacy@example.test
+          TERMS_JURISDICTION: Missouri
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

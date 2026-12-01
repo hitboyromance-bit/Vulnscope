@@ -1,7 +1,13 @@
 node_modules/
 .next/
+.vercel/
 out/
 .env*
 !.env.example
 *.tsbuildinfo
 npm-debug.log*
+.data/
+.next-test/
+.next-build/
+test-results/
+playwright-report/

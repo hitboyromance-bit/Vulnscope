@@ -1,4 +1,4 @@
-import type { CveRecord } from "@/lib/models/cve";
+import type { AffectedConfiguration, CveRecord } from "@/lib/models/cve";
 
 export type InventoryAsset = {
   id: string;
@@ -8,6 +8,7 @@ export type InventoryAsset = {
   environment: string;
   criticality: "critical" | "high" | "medium" | "low";
   addedAt: string;
+  cpe?: string;
 };
 
 export type InventoryMatch = {
@@ -19,12 +20,12 @@ export type InventoryMatch = {
 
 const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-function compareVersions(left: string, right: string): number | null {
+export function compareVersions(left: string, right: string): number | null {
   if (left.trim().toLowerCase() === right.trim().toLowerCase()) return 0;
-  const parse = (value: string) => value.trim().match(/^v?(\d+(?:\.\d+)*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/i);
+  const parse = (value: string) => value.trim().match(/^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i);
   const parsedA = parse(left);
   const parsedB = parse(right);
-  if (!parsedA || !parsedB || left.includes("-") || right.includes("-")) return null;
+  if (!parsedA || !parsedB) return null;
   const a = parsedA[1].split(".").map(Number);
   const b = parsedB[1].split(".").map(Number);
   for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
@@ -32,16 +33,43 @@ function compareVersions(left: string, right: string): number | null {
     const partB = b[index] ?? 0;
     if (partA !== partB) return partA < partB ? -1 : 1;
   }
+  const preA = parsedA[2]?.split("."); const preB = parsedB[2]?.split(".");
+  if (!preA && !preB) return 0;
+  if (!preA) return 1;
+  if (!preB) return -1;
+  for (let index = 0; index < Math.max(preA.length, preB.length); index++) {
+    const partA = preA[index]; const partB = preB[index];
+    if (partA === undefined) return -1; if (partB === undefined) return 1; if (partA === partB) continue;
+    const numericA = /^\d+$/.test(partA); const numericB = /^\d+$/.test(partB);
+    if (numericA && numericB) return Number(partA) < Number(partB) ? -1 : 1;
+    if (numericA !== numericB) return numericA ? -1 : 1;
+    return partA < partB ? -1 : 1;
+  }
   return 0;
 }
 
-function versionInRange(version: string, range: string): boolean | null {
+export function versionInRange(version: string, range: string, configuration?: AffectedConfiguration): boolean | null {
+  const boundaries = [[configuration?.versionStartIncluding, ">="], [configuration?.versionStartExcluding, ">"], [configuration?.versionEndIncluding, "<="], [configuration?.versionEndExcluding, "<"]] as const;
+  if (boundaries.some(([bound]) => bound !== undefined)) {
+    for (const [bound, operator] of boundaries) {
+      if (bound === undefined) continue;
+      const comparison = compareVersions(version, bound); if (comparison === null) return null;
+      if ((operator === ">=" && comparison < 0) || (operator === ">" && comparison <= 0) || (operator === "<=" && comparison > 0) || (operator === "<" && comparison >= 0)) return false;
+    }
+    return true;
+  }
   const exact = range.match(/^Version\s+(.+)$/i);
   if (exact) {
     const comparison = compareVersions(version, exact[1]);
     return comparison === null ? null : comparison === 0;
   }
   if (!range || /not specified|unknown/i.test(range)) return null;
+
+  const inclusive = range.match(/^(?:Versions?\s+)?(v?\d+(?:\.\d+)*(?:-[\w.]+)?)\s*[–—]\s*(v?\d+(?:\.\d+)*(?:-[\w.]+)?)$/i);
+  if (inclusive) {
+    const start = compareVersions(version, inclusive[1]); const end = compareVersions(version, inclusive[2]);
+    return start === null || end === null ? null : start >= 0 && end <= 0;
+  }
 
   const startingVersion = range.match(/^(≥|≤|>|<)?\s*([^\s–,]+)\s+–/);
   if (startingVersion) {
@@ -66,6 +94,7 @@ function versionInRange(version: string, range: string): boolean | null {
 }
 
 export function matchInventoryAsset(asset: InventoryAsset, record: CveRecord): InventoryMatch | null {
+  if (record.status?.toLowerCase() === "rejected") return null;
   const vendor = normalizeName(asset.vendor);
   const product = normalizeName(asset.product);
   const configurations = record.affectedConfigurations.flatMap((configuration) => {
@@ -89,11 +118,11 @@ export function matchInventoryAsset(asset: InventoryAsset, record: CveRecord): I
       uncertainConfiguration ||= configuration.versions;
       continue;
     }
-    const affected = versionInRange(asset.version, configuration.versions);
-    if (affected === true) {
+    const affected = versionInRange(asset.version, configuration.versions, configuration);
+    if (affected === true && configuration.vulnerable === true) {
       return { asset, record, certainty: "affected", configuration: configuration.versions };
     }
-    if (affected === null) uncertainConfiguration ||= configuration.versions;
+    if (affected === null || (affected && configuration.vulnerable === null)) uncertainConfiguration ||= configuration.versions;
   }
   return uncertainConfiguration
     ? { asset, record, certainty: "potential", configuration: uncertainConfiguration }

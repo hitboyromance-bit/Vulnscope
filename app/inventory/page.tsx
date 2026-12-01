@@ -1,4 +1,4 @@
-import Workspace from "../views/workspace-view";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function InventoryPage() {
-  return <Workspace page="inventory" />;
+  redirect("/?panel=inventory");
 }

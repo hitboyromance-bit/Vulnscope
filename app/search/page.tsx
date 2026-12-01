@@ -1,4 +1,5 @@
-import Workspace from "../views/workspace-view";
+import { Suspense } from "react";
+import CveIndex from "@/app/research/cve-index";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -7,11 +8,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default async function SearchPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; cweId?: string; days?: string }>;
-}) {
-  const { q = "", cweId = "", days = "30" } = await searchParams;
-  return <Workspace page="search" initialQuery={q} initialCweId={cweId} initialDays={days} />;
+export default function SearchPage() {
+  return <Suspense fallback={<p role="status">Opening the CVE Index…</p>}><CveIndex /></Suspense>;
 }

@@ -1,6 +1,6 @@
 import type { CveRecord, Severity } from "@/lib/models/cve";
 
-export type WorkspacePage = "inventory" | "dashboard" | "search" | "analytics" | "assistant" | "settings";
+export type WorkspacePage = "inventory" | "dashboard" | "search" | "analytics" | "assistant" | "settings" | "workspace";
 export type WorkspaceProps = {
   page: WorkspacePage;
   initialQuery?: string;
@@ -14,6 +14,7 @@ export type AssistantMessage = {
   text: string;
   sources?: { id: string; url: string; severity: string; description: string }[];
   provider?: string;
+  advisories?: { url: string; retrievedAt: string }[];
 };
 export type WatchlistStatus = "monitor" | "investigate" | "mitigate" | "resolved";
 export type WatchlistEntry = {
@@ -41,38 +42,40 @@ export const pages: { id: WorkspacePage; label: string; href: string }[] = [
   { id: "search", label: "CVE Index", href: "/search" },
   { id: "analytics", label: "Signals", href: "/analytics" },
   { id: "assistant", label: "Research Desk", href: "/assistant" },
+  { id: "workspace", label: "Workspace", href: "/workspace" },
   { id: "settings", label: "About & settings", href: "/settings" },
 ];
 
 export const pageCopy: Record<WorkspacePage, { kicker: string; title: string; deck: string }> = {
+  workspace: { kicker: "YOUR TEAM & MONITORING", title: "A shared view of security.", deck: "Sign in to sync inventory, triage, and saved searches. Work with your team and follow new or changed indexed evidence." },
   inventory: {
     kicker: "ASSET INVENTORY",
-    title: "Connect disclosures to your products.",
-    deck: "Keep a private browser-local inventory and compare it with affected product configurations in the current NVD result page.",
+    title: "Your assets, in context.",
+    deck: "Keep your products and versions together. Compare live and indexed NVD configurations, and sign in to share inventory with your team.",
   },
   dashboard: {
-    kicker: "THE SECURITY BRIEF · ISSUE 01",
-    title: "A clearer view of what’s vulnerable.",
-    deck: "An editorial briefing on the latest disclosures, severity signals, and the details worth a closer look.",
+    kicker: "VULNERABILITY INTELLIGENCE / THE BRIEFING",
+    title: "The security brief.",
+    deck: "Disclosures, context, and the signals that deserve a closer look. Read the public record with perspective.",
   },
   search: {
     kicker: "THE CVE INDEX",
-    title: "Find the detail behind the headline.",
+    title: "The disclosure index.",
     deck: "Search NVD disclosures by product, CVE ID, or weakness class; refine by CVSS severity, publication window, or CWE.",
   },
   analytics: {
     kicker: "SIGNALS & PATTERNS",
-    title: "The shape of the disclosure landscape.",
+    title: "Signals worth watching.",
     deck: "A concise reading of severity, weakness classes, and affected vendors in the current NVD result set.",
   },
   assistant: {
     kicker: "RESEARCH DESK",
-    title: "Ask better questions of the evidence.",
+    title: "The research desk.",
     deck: "Explore vulnerability context with an AI assistant grounded in current records from the National Vulnerability Database.",
   },
   settings: {
     kicker: "ABOUT THIS BRIEFING",
-    title: "A field guide to the data.",
+    title: "Behind the publication.",
     deck: "Sources, update behavior, and the server-side configuration behind this vulnerability intelligence workspace.",
   },
 };

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SavedSearch, SearchAlert } from "@/lib/models/saved-search";
 import { fetchCveIndex } from "@/lib/services/cve-index-service";
+import { canEditWorkspace, REMOTE_CHANGE } from "@/lib/services/workspace-sync-service";
 import {
   readSavedSearches,
   readSearchAlerts,
@@ -26,6 +27,9 @@ export function useSavedSearchesViewModel(current: {
     setSearches(readSavedSearches());
     setAlerts(readSearchAlerts());
     setLoaded(true);
+    const reload = () => { setSearches(readSavedSearches()); setAlerts(readSearchAlerts()); };
+    window.addEventListener(REMOTE_CHANGE, reload);
+    return () => window.removeEventListener(REMOTE_CHANGE, reload);
   }, []);
 
   useEffect(() => {
@@ -40,6 +44,7 @@ export function useSavedSearchesViewModel(current: {
   }, [alerts, loaded, searches]);
 
   const saveCurrentSearch = useCallback((name: string) => {
+    if (!canEditWorkspace()) { setError("This workspace is read-only."); return false; }
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError("Give this saved search a name.");
@@ -68,11 +73,13 @@ export function useSavedSearchesViewModel(current: {
   }, [current, searches]);
 
   const removeSearch = useCallback((id: string) => {
+    if (!canEditWorkspace()) return;
     setSearches((items) => items.filter((search) => search.id !== id));
     setAlerts((items) => items.filter((alert) => alert.searchId !== id));
   }, []);
 
   const checkAlerts = useCallback(async () => {
+    if (!canEditWorkspace()) { setError("This workspace is read-only."); return; }
     if (checking || searches.length === 0) return;
     setChecking(true);
     setError("");

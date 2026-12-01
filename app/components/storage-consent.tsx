@@ -31,7 +31,7 @@ export default function StorageConsent() {
       <div>
         <strong>Privacy &amp; browser storage</strong>
         <p>
-          VulnScope uses browser storage for your inventory and saved work. It currently uses no
+          VulnoScope uses browser storage for guest work and a session cookie for accounts. Signed-in workspace data is stored on the server and shared with its members. It uses no
           advertising or analytics cookies. AI prompts are sent to the configured provider.
           <a href="/privacy"> Read the privacy policy</a>
         </p>

@@ -1,23 +1,36 @@
 {
-  "name": "vulnscope",
+  "name": "vulnoscope",
   "version": "1.0.0",
   "private": true,
+  "engines": { "node": ">=22.13.0" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "postbuild": "node scripts/copy-standalone-assets.mjs",
     "start": "node .next/standalone/server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:postgres": "tsx --test tests/postgres.integration.ts",
+    "test:performance": "tsx scripts/benchmark.ts",
+    "worker": "tsx scripts/worker.ts",
+    "index:sync": "tsx scripts/worker.ts --once",
+    "index:recent": "tsx scripts/recent-index.ts"
   },
   "dependencies": {
-    "next": "^15.5.3",
+    "next": "^15.5.29",
+    "pg": "^8.23.1",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/node": "^22.18.6",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.1.13",
     "@types/react-dom": "^19.1.9",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2"
   },
   "overrides": {

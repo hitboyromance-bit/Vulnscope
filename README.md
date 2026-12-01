@@ -1,100 +1,118 @@
-# VulnScope
+# VulnoScope
 
-A Next.js vulnerability publication backed by records from the National Vulnerability Database (NVD). Its editorial interface separates the daily briefing, searchable CVE index, analytics, AI research desk, and source/configuration notes into individual pages.
+A cybersecurity vulnerability research workspace built with Next.js, React, and TypeScript. Connect NVD records, canonical CVE identifiers, MITRE weakness definitions, OWASP risk context, and evidence-grounded AI research in a responsive light/dark interface.
 
-## Sections
+The visual research studio uses top navigation, a spacious full-width canvas, a compact domain directory, briefing cards, and a severity profile. The CVE Index has horizontal domain filters, AI research has expandable conversation history, and workspace tools open in a full-height sheet. Locally served Manrope typography improves readability. Bright and dark themes are available and remembered.
 
-- `/` — Editorial lead story, current severity ledger, and recent disclosures.
-- `/inventory` — Store product/vendor versions in this browser, import/export inventory JSON, and compare against configurations in the current NVD result page. Exact or in-range matches are distinguished from possible matches when version data is incomplete; results are leads, not proof of exposure.
-- The briefing includes a browser-local remediation queue with monitor, investigate, mitigate, and resolved states, plus owners, due dates, and notes. Its priority heuristic considers CVSS (up to 60 points), CISA KEV (+30), overdue dates (+10), due dates within seven days (+5), and matched critical/high asset importance (+10/+6), capped at 100. Priority bands are urgent (75+), elevated (50–74), and routine (under 50); this score does not assess organizational exposure.
-- `/search` — Search NVD records by keyword or CVE ID, filter by severity and CWE, and inspect affected versions and citations. Results are ordered newest-published first within the selected 7-, 30-, or 90-day window.
-- The search page can save filters, manually check for new matches, and show local in-app alerts. The first check establishes a baseline; later checks compare the first result page. Exports download the current CVE result page as CSV/JSON and the remediation queue as CSV/JSON.
-- NVD record change history stores locally observed differences in severity/CVSS, descriptions, and affected configurations for records loaded in this browser. History starts after the first observation; it is not a complete upstream audit log.
-- `/analytics` — Severity, vendor, and weakness summaries for the current result page.
-- `/assistant` — Ask Claude or Gemini questions grounded in NVD records.
-- `/settings` — Review sources, provider readiness, and server-side key configuration.
-- `/privacy` and `/terms` — Current data-handling disclosures and usage limitations. Set operator-specific details and obtain legal review before launch.
+## Three pages, one research workflow
 
-## Application architecture
+| Page | What it does |
+| --- | --- |
+| **Dashboard** `/` | Ten computing domains, latest NVD modifications ordered newest first, a severity spectrum and score guide, saved bookmarks, and collection freshness. The logo links home; the feed checks every minute while visible and online. Unchanged refreshes reuse the current snapshot. |
+| **CVE Index** `/search` | Domain library, text search, 7-day/30-day/one-year filters, severity, sorting, pagination, an in-place detail panel, bookmarking, and multi-CVE selection for AI comparison. |
+| **AI Assistance** `/assistant` | Up to five attached CVEs, suggested research tasks, conversation history, source citations, and recoverable provider errors. |
 
-The project is organized into MVVM layers:
+Dashboard cards and domain/severity breakdowns open a filtered index. CVE details preserve that view when closed. **Ask AI about this CVE** transfers the record to AI Assistance; checkboxes allow comparisons across multiple records. Search and index state are represented in URL parameters.
 
-```text
-app/
-  api/                 Next.js HTTP/controller adapters
-  views/               React view(s)
-  */page.tsx           Thin route entry points
-lib/
-  models/              Domain types, presentation rules, and state contracts
-  viewmodels/          React hooks coordinating view state and commands
-  services/            NVD, API, assistant, and browser-storage operations
-```
+**Workspace tools** retains the existing accounts, team permissions, shared documents, inventory matching, comments, activity, monitoring, and notifications. Open it with the account and inventory controls in the header. Existing `/workspace`, `/inventory`, `/analytics`, and `/settings` URLs redirect to the relevant dialog or dashboard. Privacy and terms remain utility documents. There are exactly three main navigation entries.
 
-The page routes pass route identity and URL state into `app/views/workspace-view.tsx`. The `lib/viewmodels/` hooks supply state and commands; `lib/models/` defines the CVE/workspace domain and view contracts; and `lib/services/` isolates data access and browser persistence. Files under `app/api/` are Next.js-required HTTP adapters and delegate reusable data access to the service/domain layers.
-
-Inventory, remediation queue, saved searches/alerts, and observed CVE history are stored in the current browser's `localStorage`; they are not uploaded, shared between browsers, or backed up by an account. Import/export the inventory or export the queue to move data. Saved-search checks are on demand and can be subject to NVD rate limits.
-
-The visual system is intentionally type-led, using system font fallbacks to avoid render-blocking third-party font downloads. It does not depend on stock photography or image assets, so there are no content images requiring alt text.
-
-No third-party analytics or tracking script is installed. A privacy/storage notice explains that functional features use browser local storage and that assistant prompts are sent to the configured provider. The design leaves room for a future opt-in analytics integration without enabling it now.
+The original Signal Lens illustration is saved in `public/images/signal-lens.png`. It was created with the built-in image generator for this project. The full prompt and source methodology are documented in [Research redesign notes](docs/research-redesign.md). Previous stock-photo assets are retained for compatibility but are not used by the new main interface.
 
 ## Run locally
 
-Requirements: Node.js 20 or newer.
+Use **Node.js 24**, or at least 22.13 for the built-in SQLite API.
 
-```sh
+```powershell
 npm install
+# Only if .env.local does not exist:
 Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000. NVD data works without a key, though NVD applies stricter rate limits to unauthenticated requests. Add an NVD API key to `.env.local` to increase the limit. If the upstream feed is temporarily unavailable, the app automatically shifts into an offline preview mode using a curated sample dataset so the dashboard still renders and can be demoed. For Gemini, create an API key in [Google AI Studio](https://aistudio.google.com/app/apikey), set `GEMINI_API_KEY` in `.env.local`, and restart the development server. Gemini is the primary research provider; if the selected model is unavailable or overloaded, the configured Gemini fallback model is tried first, then Claude if `ANTHROPIC_API_KEY` is configured. Claude is used on its own only when no Gemini key is configured. Gemini offers a free usage tier subject to Google's current model, region, and quota limits. API keys are read only by server routes; do not expose them with a `NEXT_PUBLIC_` prefix.
+Open the Local URL printed by Next.js, normally http://localhost:3000. Keep existing `.env.local` credentials; copy only missing variables from the example file. SQLite initializes automatically in `.data/vulnoscope.sqlite`. This directory and environment files are excluded from Git and Docker build contexts.
+
+Populate and update the public index in a separate terminal:
+
+```powershell
+npm run index:recent
+npm run index:sync
+npm run worker
+```
+
+`index:recent` prioritizes up to five pages of recent publications, newest first, and resumes its own cursor on subsequent runs. `index:sync` runs a bounded cycle of recent publications, historical modifications, and monitoring. `worker` keeps collection and enabled workspace checks running, defaulting to 15-minute cycles. Stop it with Ctrl+C. NVD works without a key, subject to stricter upstream limits. Adding `NVD_API_KEY` increases the available request allowance. **Refresh** runs a bounded, rate-limited cycle; the interface continues to identify partial coverage.
+
+## Counts, dates, and classification
+
+Dashboard totals query the entire **collected index**, including records beyond the displayed table page. They are not claimed to be global CVE catalog totals. Newly published, severity, and domain summaries use publication date. Recently updated records use modification date, including older CVEs modified within the selected period. Date basis is visible in the index and can be changed independently of sorting.
+
+Collection initially covers a configurable last-modified window and grows through resumable NVD pagination. A one-year filter does not guarantee a complete year of collected records. Coverage, current cursor progress, and the last successful collection time are shown honestly. History cannot reconstruct changes that preceded local observation. Exact CVE detail lookup can retrieve an uncollected record directly from NVD; a lookup outside the current period does not silently change the current index filters.
+
+Computing domains are **VulnoScope classifications**, not CVE, CWE, or OWASP categories. Rules prioritize vulnerable affected components, retain secondary tags, and leave insufficient evidence Unclassified. Counts use one primary domain per CVE to avoid double-counting. Details explain the evidence behind each assignment.
+
+The OWASP filter covers **A01:2025 Broken Access Control**, using its exact published CWE mappings. It does not infer exploitability or assign a score. MITRE CWE definitions and vendor evidence are fetched on demand and retain their source links. Missing scores, applicability, scoring source, remediation, or attack scenarios are labeled explicitly. Hypothetical examples must be identified as **Illustrative scenario**.
+
+CVSS v3/v4 scores of **0.0** are displayed as **None**, separately from **Unscored** records that have no score. Legacy CVSS v2 uses its own scale (0.0–3.9 Low, 4.0–6.9 Medium, 7.0–10.0 High). CWE filtering uses exact, normalized identifiers, including identifiers followed by descriptive source text.
 
 ## Configuration
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `NVD_API_KEY` | No | Authenticated NVD API access and higher rate limits |
-| `ANTHROPIC_API_KEY` | No | Enables Claude as a fallback if Gemini is unavailable, or primary if Gemini is not configured |
-| `ANTHROPIC_MODEL` | No | Anthropic Messages API model; defaults to `claude-haiku-4-5` |
-| `GEMINI_API_KEY` | Recommended for AI | Enables Gemini as the preferred provider |
-| `GEMINI_MODEL` | No | Primary Gemini model; defaults to `gemini-3.8-flash` |
-| `GEMINI_FALLBACK_MODEL` | No | Model tried if the primary returns unavailable or temporarily overloaded; defaults to `gemini-3.5-flash` |
-| `NEXT_PUBLIC_SITE_URL` | Before launch | Canonical public HTTPS URL used for metadata and sitemap links |
-| `SITE_OPERATOR_NAME` | Before launch | Legal operator name shown in privacy/terms pages |
-| `PRIVACY_CONTACT_EMAIL` | Before launch | Monitored privacy/legal contact |
-| `TERMS_JURISDICTION` | Before launch | Governing jurisdiction displayed in terms |
+| Variable | Purpose |
+| --- | --- |
+| `NVD_API_KEY` | Optional server-side NVD key. |
+| `GEMINI_API_KEY` | Preferred AI provider credential. |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Existing primary/fallback Gemini model configuration. |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Claude credential and optional model; used when Gemini is absent or unavailable. |
+| `DATABASE_URL` | PostgreSQL connection string; required for production on Vercel. |
+| `DATABASE_PATH` | SQLite development path; defaults to `.data/vulnoscope.sqlite`. |
+| `REGISTRATION_ENABLED` | Enabled by default in development; production defaults to invitation-only. |
+| `CRON_SECRET` | Random secret of at least 32 characters for `/api/jobs`. |
+| `INDEX_INITIAL_DAYS` | Initial modified-date collection window, 1–120 days. |
+| `WORKER_INTERVAL_MINUTES`, `INDEX_PAGES_PER_CYCLE` | Worker cadence and bounded page count. |
+| `ADVISORY_ALLOWED_HOSTS` | Optional additional exact official vendor hosts for advisory retrieval. |
+| `NEXT_PUBLIC_SITE_URL` | Canonical public HTTPS origin, provided at production build time. |
+| `SITE_OPERATOR_NAME`, `PRIVACY_CONTACT_EMAIL`, `TERMS_JURISDICTION` | Production legal-page identity and contact details, provided at build time. |
 
-The CVE API limits results to 20 per page and supports 7-, 30-, and 90-day publication windows for keyword searches. The index is coordinated by `lib/viewmodels/use-cve-index-view-model.ts`, typed in `lib/models/cve-index.ts`, and retrieves data through `lib/services/cve-index-service.ts`. Results present the most recently published records first; subsequent pages continue toward older records in the selected window. An exact CVE ID searches the complete NVD catalog, regardless of the selected publication window. Responses are cached for five minutes. Upstream NVD rate limits and availability still apply. Detail pages link to the canonical NVD record; only NVD-provided fields are presented as facts.
+Provider keys and database/cron credentials are server-only. Never prefix them with `NEXT_PUBLIC_`. The AI configuration indicator confirms credentials are present; actual availability is checked when a research request is made. AI output can be inaccurate even when it cites a source.
 
-The assistant retrieves up to five relevant CVEs (or the exact CVE ID in the question) from NVD on the server before sending that context to Gemini by default, or Claude if Gemini is unavailable and Claude is configured. Answers are instructed to separate NVD evidence from general guidance and include clickable citations to consulted NVD records. It does not answer from fabricated/local sample records. Verify remediation with vendor advisories; AI output can be inaccurate.
+## Persistence and permissions
 
-Assistant submissions have a hidden honeypot and a per-process limit of five requests per ten minutes per forwarded client address. For multi-instance production, enable equivalent distributed rate limiting at the trusted ingress/WAF; configure the reverse proxy to set `X-Forwarded-Proto` and `X-Forwarded-For` rather than passing client-supplied forwarding headers through.
+Guest inventory and bookmarks remain in browser storage. Signing in opens a separate shared workspace; importing guest data is explicit. Owners manage team membership and monitoring, editors change shared data, and viewers read it. The server enforces membership for each request and revision checks prevent silent overwrites. Conflict exports preserve pending edits. Sign-out restores the guest document.
 
-Before deploying publicly, set the four launch-required identity/URL variables above. Metadata and legal pages are generated during the build, so provide all four values in the build environment (or as Docker build arguments below), not only at runtime. A production build rejects missing or invalid legal identity and site URL values. Use a trusted HTTPS-terminating load balancer, configure provider/API credentials in the host's secret manager, and complete a jurisdiction-specific review of the legal pages. The application redirects production HTTP traffic to HTTPS and emits HSTS/security headers; the ingress must supply accurate forwarded-protocol headers.
+Bookmarks reuse the existing watchlist and synchronize in signed-in workspaces. Appearance and conversation history remain browser-local. Conversations are scoped to the active workspace. AI requests include the current question, at most six short prior turns, and up to five public CVEs. Inventory and private team notes are not included automatically. Questions you type may themselves contain sensitive information, so use appropriate judgment.
 
-## Production checks
+See [Accounts, PostgreSQL, and monitoring setup](docs/workspaces-and-monitoring.md) for invitation behavior, account recovery limitations, storage, backups, retention, and scheduled in-app alerts. Notifications require a running worker or configured cron. A daily job can fall behind NVD changes; configure an appropriate collection cadence before relying on timeliness.
 
-```sh
+## Verification
+
+```powershell
 npm run lint
+npm test
+npm run test:e2e
+npm run test:performance
 npm run build
-npm start
+npm audit --audit-level=high
 ```
 
-## AWS deployment
+Browser checks use port 3100 and an isolated SQLite fixture dataset. Windows uses installed Edge; Linux uses Chromium (`npx playwright install --with-deps chromium`). Mocked AI responses are confined to tests. The application does not silently substitute simulated answers or demonstration CVEs for unavailable live services.
 
-The included Dockerfile builds a standalone Next.js server suitable for Amazon ECS/Fargate, AWS App Runner, or another container host. Build and push the image to Amazon ECR, then configure the service to listen on port 3000. Inject `NVD_API_KEY` and whichever AI provider keys/models you use at runtime from AWS Secrets Manager or Systems Manager Parameter Store; do not bake secrets into the image or build arguments. The public URL and legal identity details are embedded in generated pages at image-build time; these are public values, not credentials. Place the service behind HTTPS and configure health checks against `/`.
+To validate PostgreSQL, set `TEST_DATABASE_URL` for a disposable test database and run `npm run test:postgres`. It creates and drops its own temporary schema; without a connection the check is explicitly skipped. The CI workflow includes a dedicated PostgreSQL service. Synthetic performance results are regression baselines rather than production capacity guarantees.
 
-Example container build:
+Current results and the loose-end checklist are recorded in [Research validation](docs/research-validation.md).
 
-```sh
-docker build --build-arg NEXT_PUBLIC_SITE_URL=https://your-domain.example --build-arg SITE_OPERATOR_NAME="Your legal entity" --build-arg PRIVACY_CONTACT_EMAIL=privacy@your-domain.example --build-arg TERMS_JURISDICTION="Your jurisdiction" -t vulnscope .
-docker run --rm -p 3000:3000 --env-file .env.local vulnscope
-```
+## Deployment
 
-## API
+For Vercel, import this GitHub repository using the Next.js preset and Node 24.x. Set build-time site/legal values, connect PostgreSQL through `DATABASE_URL`, and configure provider and cron secrets on the host. Never use SQLite on an ephemeral Vercel filesystem. The included `vercel.json` schedules a daily job; see the [production setup instructions](docs/workspaces-and-monitoring.md#postgresql-setup-for-vercel) for its limits and faster collection options.
 
-- `GET /api/cves?q=&severity=&cweId=&days=30&startIndex=0` — validated, normalized NVD records, newest-published first.
-- `POST /api/assistant` with `{"question":"..."}` — NVD-contextual answer from Claude or Gemini; returns source CVE IDs and the provider used.
+The Dockerfile builds a non-root Node 24 standalone server suitable for a durable host or AWS container service. Inject secrets at runtime. Provide public site/legal values as build arguments. Use PostgreSQL for multiple instances, or explicitly configured persistent SQLite storage on a durable single host. Readiness is available at `/api/health`; it verifies database reachability rather than NVD or AI availability.
 
-External upstream calls are made server-side. The assistant endpoint requires a valid Gemini or Anthropic API key; the CVE endpoint remains available without credentials, subject to NVD's public limits. Gemini's free usage tier is controlled by Google and may have quotas or eligibility restrictions.
+## Code map
+
+- `app/research/` — shared navigation, dashboard, index, details, AI, and utility dialogs.
+- `app/studio-ui.css` and `app/research-controls.css` — active studio design and shared research controls.
+- `lib/models/research.ts` — domains, evidence-based classification, OWASP mapping, and research contracts.
+- `lib/server/research-service.ts` — aggregate queries, search, sorting, pagination, and exact CVE retrieval.
+- `lib/server/research-classification.ts` — stored classifications and ingestion integration.
+- `lib/server/weaknesses.ts`, `advisories.ts` — authoritative enrichment with source provenance.
+- `app/api/research/` — validated research endpoints and bounded refresh actions.
+- Existing account, synchronization, collector, and monitoring modules remain under `lib/server/` and `app/api/`.
+
+Dashboard optimization measurements and behavior: [Dashboard efficiency](docs/dashboard-efficiency.md).

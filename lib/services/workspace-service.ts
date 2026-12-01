@@ -1,3 +1,4 @@
+import { saveLocalValue } from "@/lib/services/workspace-sync-service";
 import type {
   AssistantMessage,
   ProviderStatus,
@@ -17,6 +18,7 @@ export async function requestAssistantAnswer(question: string, website = ""): Pr
     text: result.answer,
     sources: result.sources,
     provider: result.provider,
+    advisories: result.advisories,
   };
 }
 
@@ -28,9 +30,9 @@ export async function fetchProviderStatus(signal: AbortSignal): Promise<Provider
 }
 
 export function readWatchlist(): WatchlistEntry[] {
-  const raw = window.localStorage.getItem("vulnscope.watchlist");
-  if (!raw) return [];
   try {
+    const raw = window.localStorage.getItem("vulnscope.watchlist");
+    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) throw new Error("Saved watchlist must be an array.");
     return parsed.filter((entry): entry is WatchlistEntry => (
@@ -40,14 +42,13 @@ export function readWatchlist(): WatchlistEntry[] {
       ["monitor", "investigate", "mitigate", "resolved"].includes(entry.status)
     ));
   } catch (error) {
-    window.localStorage.removeItem("vulnscope.watchlist");
     console.error("Saved watchlist could not be read:", error);
     return [];
   }
 }
 
 export function saveWatchlist(watchlist: WatchlistEntry[]) {
-  window.localStorage.setItem("vulnscope.watchlist", JSON.stringify(watchlist));
+  saveLocalValue("vulnscope.watchlist", watchlist);
 }
 
 export function assistantUrl(cveId: string) {
