@@ -4,6 +4,8 @@
 !lib/
 !public/
 !scripts/
+# The benchmark imports a fixture that Next.js type-checks during builds.
+!tests/
 !middleware.ts
 !next-env.d.ts
 !next.config.ts
