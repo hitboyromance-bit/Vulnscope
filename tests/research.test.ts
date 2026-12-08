@@ -17,6 +17,17 @@ test("computing domains use affected components and keep uncertain records uncla
   const record = cve(undefined, { products: ["Ubuntu", "WordPress"], affectedConfigurations: [{ product: "Vendor / WordPress", versions: "unknown", vulnerable: true }, { product: "Canonical / Ubuntu", versions: "unknown", vulnerable: false }] });
   assert.equal(classifyRecord(record).primary, "web"); assert.ok(!classifyRecord(record).secondary.includes("os"));
 });
+test("operating system CPE fallback uses vulnerable products and leaves mixed types unclassified", () => {
+  const operatingSystem = { product: "IBM / AIX", versions: "Unknown", vulnerable: true, criteria: "cpe:2.3:o:ibm:aix:*:*:*:*:*:*:*:*" };
+  const application = { product: "Acme / Widget", versions: "Unknown", vulnerable: true, criteria: "cpe:2.3:a:acme:widget:*:*:*:*:*:*:*:*" };
+  const record = cve(undefined, { description: "An insufficiently described issue.", products: [] });
+
+  const classified = classifyRecord({ ...record, affectedConfigurations: [operatingSystem, { ...application, vulnerable: false }] });
+  assert.equal(classified.primary, "os");
+  assert.equal(classified.basis, "affected component");
+  assert.equal(classifyRecord({ ...record, affectedConfigurations: [operatingSystem, application] }).primary, "unclassified");
+  assert.equal(classifyRecord({ ...record, affectedConfigurations: [{ ...operatingSystem, vulnerable: false }] }).primary, "unclassified");
+});
 test("OWASP mappings follow the exact A01:2025 CWE set", () => {
   assert.deepEqual(accessControlMappings(cve(undefined, { weaknesses: ["CWE-862", "CWE-918", "CWE-79", "CWE-862"] })), ["CWE-862", "CWE-918"]);
   assert.deepEqual(accessControlMappings(cve(undefined, { description: "An access control problem", weaknesses: [] })), []);

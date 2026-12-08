@@ -14,7 +14,7 @@ export const domains = [
 ] as const;
 export type DomainId = typeof domains[number]["id"];
 export type Classification = { primary: DomainId; secondary: DomainId[]; evidence: string[]; basis: "affected component" | "description" | "insufficient evidence" };
-export const CLASSIFICATION_VERSION = 3;
+export const CLASSIFICATION_VERSION = 4;
 const rules: { domain: DomainId; pattern: RegExp; weight: number }[] = [
   { domain: "databases", pattern: /\b(postgresql|postgres|mysql|mariadb|mongodb|sqlite|redis|cassandra|elasticsearch|sql server|oracle database|couchdb|neo4j)\b/i, weight: 20 },
   { domain: "mobile", pattern: /\b(android|ipados|iphone os|apple ios|watchos|mobile application|mobile app)\b/i, weight: 18 },
@@ -34,7 +34,22 @@ export function classifyRecord(record: CveRecord): Classification {
   const componentMatches = rules.flatMap((rule) => { const evidence = components.find((component) => rule.pattern.test(clean(component))); return evidence ? [{ ...rule, evidence: `Affected component: ${evidence}` }] : []; });
   const descriptionMatches = rules.flatMap((rule) => { const match = clean(record.description).match(rule.pattern); return match ? [{ ...rule, evidence: `NVD description mentions “${match[0]}”` }] : []; });
   const matches = (componentMatches.length ? componentMatches : descriptionMatches).sort((a, b) => b.weight - a.weight);
-  if (!matches.length) return { primary: "unclassified", secondary: [], evidence: [], basis: "insufficient evidence" };
+  if (!matches.length) {
+    const cpeParts = new Set(
+      vulnerable
+        .map((configuration) => configuration.criteria?.match(/^cpe:2\.3:([aoh]):/)?.[1])
+        .filter(Boolean),
+    );
+    if (cpeParts.size === 1 && cpeParts.has("o")) {
+      return {
+        primary: "os",
+        secondary: [],
+        evidence: ["NVD identifies the affected product type as an operating system"],
+        basis: "affected component",
+      };
+    }
+    return { primary: "unclassified", secondary: [], evidence: [], basis: "insufficient evidence" };
+  }
   return { primary: matches[0].domain, secondary: [...new Set(matches.slice(1).map((m) => m.domain))], evidence: matches.map((m) => m.evidence).slice(0, 4), basis: componentMatches.length ? "affected component" : "description" };
 }
 
