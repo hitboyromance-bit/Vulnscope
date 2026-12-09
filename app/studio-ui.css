@@ -329,7 +329,6 @@ code { overflow-wrap:anywhere; font-family:var(--mono); }
 .dashboard-search > svg { color:#1b7992; }
 .dashboard-search input { flex:1; width:100%; min-height:45px; padding:0; border:0; border-radius:0; background:transparent; color:#112535; font-size:14px; outline:0; }
 .dashboard-search input:focus-visible { outline:2px solid #1b7992; outline-offset:3px; border-radius:4px; }
-.dashboard-search-shortcut { flex:none; padding:4px 6px; border:1px solid #d1e0e8; border-radius:5px; color:#365868; font-size:11px; white-space:nowrap; }
 .dashboard-search .button { display:inline-flex; align-items:center; gap:7px; min-height:45px; white-space:nowrap; color:#061720; background:#7be4d8; border-color:#7be4d8; }
 .dashboard-search .button:hover { filter:brightness(1.04); }
 .search-helper { margin-top:12px; color:#a8bfce; font-size:12px; }
@@ -437,7 +436,6 @@ html[data-theme="dark"] .technology-map,html[data-theme="dark"] .assistant-grid,
   .dashboard-search { display:grid; grid-template-columns:20px 1fr; gap:8px; padding:11px 12px; }
   .dashboard-search .button { grid-column:1/-1; justify-content:center; width:100%; }
   .dashboard-search input { min-height:34px; font-size:12px; }
-  .dashboard-search-shortcut { display:none; }
   .search-helper { font-size:11px; }
   .dashboard-hero-signal { grid-template-columns:1fr; margin-top:6px; padding:19px; }
   .dashboard-hero-signal strong { font-size:39px; }

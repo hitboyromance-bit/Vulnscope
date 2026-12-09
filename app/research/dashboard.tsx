@@ -41,7 +41,6 @@ export default function Dashboard() {
           <Icon name="search" size={20} />
           <label className="sr-only" htmlFor="dashboard-search">Search by product, CVE ID, or a word</label>
           <input id="dashboard-search" name="q" placeholder="Search a product, CVE ID, or word" maxLength={120} aria-keyshortcuts="Control+K Meta+K" />
-          <kbd className="dashboard-search-shortcut" aria-hidden="true">Ctrl+K / ⌘K</kbd>
           <input type="hidden" name="days" value="30" />
           <button className="button primary" type="submit">Search records <Icon name="arrow" size={15} /></button>
         </form>
