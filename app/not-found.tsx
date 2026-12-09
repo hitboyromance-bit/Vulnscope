@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { indexHref } from "@/lib/models/research";
 
 export default function NotFound() {
   return (
@@ -8,7 +9,7 @@ export default function NotFound() {
       <p>The address may have changed, or the page may no longer be available. Return to the briefing or search the CVE index.</p>
       <div>
         <Link className="not-found-primary" href="/">Return to the briefing</Link>
-        <Link href="/search">Search CVEs</Link>
+        <Link href={indexHref()}>Search CVEs</Link>
       </div>
     </main>
   );

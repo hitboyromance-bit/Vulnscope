@@ -3,7 +3,7 @@ import StorageConsent from "@/app/components/storage-consent";
 import ResearchShell from "@/app/research/research-shell";
 import WorkspaceProvider from "@/app/components/workspace-provider";
 import { getPublicSiteUrl } from "@/lib/services/site-config-service";
-import "./studio-ui.css";
+import "./site-ui.css";
 
 export const metadata: Metadata = {
   metadataBase: getPublicSiteUrl(),

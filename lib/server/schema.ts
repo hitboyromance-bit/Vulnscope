@@ -20,6 +20,8 @@ CREATE INDEX IF NOT EXISTS cve_index_published ON cve_index(published);
 CREATE INDEX IF NOT EXISTS cve_index_severity ON cve_index(severity);
 CREATE TABLE IF NOT EXISTS cve_classifications (cve_id TEXT PRIMARY KEY REFERENCES cve_index(id) ON DELETE CASCADE,primary_domain TEXT NOT NULL,secondary_domains TEXT NOT NULL,evidence TEXT NOT NULL,access_control INTEGER NOT NULL,rule_version INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS cve_classifications_domain ON cve_classifications(primary_domain);
+CREATE TABLE IF NOT EXISTS cve_subcategories (cve_id TEXT NOT NULL REFERENCES cve_classifications(cve_id) ON DELETE CASCADE,subcategory TEXT NOT NULL,PRIMARY KEY(cve_id,subcategory));
+CREATE INDEX IF NOT EXISTS cve_subcategories_lookup ON cve_subcategories(subcategory,cve_id);
 CREATE TABLE IF NOT EXISTS cve_weaknesses (cve_id TEXT NOT NULL REFERENCES cve_index(id) ON DELETE CASCADE,cwe_id TEXT NOT NULL,PRIMARY KEY(cve_id,cwe_id));
 CREATE INDEX IF NOT EXISTS cve_weaknesses_cwe ON cve_weaknesses(cwe_id,cve_id);
 CREATE INDEX IF NOT EXISTS cve_index_modified ON cve_index(modified);
