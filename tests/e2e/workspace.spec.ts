@@ -27,6 +27,12 @@ test("studio header opens tools without losing an AI draft and index supports ke
   await page.getByLabel("Search CVE index", { exact: true }).fill("OpenSSL"); await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=OpenSSL/); await expect(page.getByLabel("Search CVE index", { exact: true })).toHaveValue("OpenSSL");
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link")).toHaveCount(3);
+  await page.getByRole("link", { name: "VulnoScope home", exact: true }).click();
+  const dashboardSearch = page.getByLabel("Search by product, CVE ID, or a word", { exact: true });
+  await expect(dashboardSearch).toBeVisible();
+  await page.keyboard.press("Control+k"); await expect(dashboardSearch).toBeFocused();
+  await page.getByRole("link", { name: "VulnoScope home", exact: true }).focus();
+  await page.keyboard.press("Meta+k"); await expect(dashboardSearch).toBeFocused();
 });
 
 test("invalid URL filters recover, result pages clamp, and same-page tools follow browser history", async ({ page }) => {

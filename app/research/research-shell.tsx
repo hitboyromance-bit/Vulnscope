@@ -33,10 +33,10 @@ export default function ResearchShell({ children }: { children: ReactNode }) {
   const openTools = useCallback((tab: string) => { setTools(tab); const url = new URL(location.href); url.searchParams.set("panel", tab); history.replaceState(history.state, "", url); }, []);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        const input = document.querySelector<HTMLInputElement>('[aria-label="Search CVE index"]');
-        if (input) { event.preventDefault(); input.focus(); }
-      }
+      if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+      const input = document.querySelector<HTMLInputElement>('#main-content input[aria-keyshortcuts~="Control+K"]');
+      if (input) { event.preventDefault(); input.focus(); }
     };
     window.addEventListener("keydown", shortcut); return () => window.removeEventListener("keydown", shortcut);
   }, []);
